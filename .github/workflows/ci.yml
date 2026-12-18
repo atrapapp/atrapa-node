@@ -1,0 +1,83 @@
+# Lint, type-check, test and build the package on each push to main and on each pull request (a pull request's
+# branch is not also run on push). No secrets, no publishing, read-only token. The tests never touch the network
+# (only the installs do).
+#
+# Actions are pinned by full commit SHA (the tag is in the comment); Dependabot (.github/dependabot.yml) proposes
+# their updates, and those of the dependencies, every week.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The toolchain (vitest 5, tsup 9, eslint 10) needs Node.js 22.18+, 24.11+ or 26+. The built
+        # package itself supports Node.js 18+ (engines): see the runtime job.
+        node: ['22', '24', '26']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run pack:check
+
+  runtime:
+    # The packed tarball, installed offline into a scratch project and loaded on every supported Node.js
+    # that the toolchain itself does not run on (ESM and CommonJS).
+    name: Runtime (Node.js ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['18', '20']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Build and pack with Node.js 24
+        run: |
+          npm ci
+          npm run build
+          npm pack --pack-destination "$RUNNER_TEMP"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install offline and load on Node.js ${{ matrix.node }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          node --version
+          mkdir smoke && cd smoke
+          npm init -y > /dev/null
+          npm install --offline --no-audit --no-fund ../atrapa-*.tgz
+          node -e "const a = require('atrapa'); new a.Atrapa({ apiKey: 'atr_live_' + 'x'.repeat(32) }); console.log('cjs ok', a.VERSION ?? '')"
+          node --input-type=module -e "import { Atrapa, verifyEventSignature } from 'atrapa'; console.log('esm ok', typeof Atrapa, typeof verifyEventSignature)"

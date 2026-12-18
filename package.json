@@ -1,0 +1,76 @@
+{
+  "name": "atrapa",
+  "version": "0.1.0",
+  "description": "Official Node.js / TypeScript SDK for the Atrapa API (invoice collection by Vuala). Server-side only.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "keywords": [
+    "atrapa",
+    "vuala",
+    "invoices",
+    "api",
+    "sdk"
+  ],
+  "homepage": "https://github.com/atrapapp/atrapa-node#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atrapapp/atrapa-node.git"
+  },
+  "bugs": {
+    "url": "https://github.com/atrapapp/atrapa-node/issues"
+  },
+  "scripts": {
+    "gen:spec": "node scripts/public-spec.mjs",
+    "gen": "node scripts/gen-types.mjs",
+    "gen:vectors": "node scripts/gen-request-vectors.mjs",
+    "gen:client-vectors": "node scripts/gen-client-vectors.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
+    "build": "tsup",
+    "pack:check": "npm run build && npm pack --dry-run",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "eslint": "^10.17.0",
+    "openapi-typescript": "^7.13.0",
+    "tsup": "^9.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

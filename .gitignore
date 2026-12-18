@@ -1,0 +1,13 @@
+# Dependencies and build output.
+node_modules/
+dist/
+coverage/
+*.tgz
+
+# Local configuration and secrets never belong in this repository.
+.env
+.env.*
+.npmrc
+
+# Written by the export tooling; not part of the repository.
+.export-manifest.json

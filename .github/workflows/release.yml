@@ -1,0 +1,112 @@
+# Publishes atrapa to npm with trusted publishing (OpenID Connect): no registry token exists anywhere, npm
+# trusts this workflow file of this repository instead. Started by hand only (Actions > Release > Run
+# workflow), from the default branch; a dry run (the default) builds, tests and lists the files only.
+#
+# Requirements this file follows (checked 2026-12-17):
+#   npm trusted publishing   https://docs.npmjs.com/trusted-publishers
+#     - npm CLI 11.5.1 or later and Node.js 22.14.0 or later (Node.js 24 here; the npm version is checked).
+#     - GitHub-hosted runners only; the job needs `permissions: id-token: write`.
+#     - The trusted publisher configured on npmjs.com names this repository, the workflow file name
+#       `release.yml` and the environment `npm`; package.json `repository.url` must match this repository.
+#     - Provenance is generated automatically (public repository and public package); no --provenance flag
+#       and no token are needed.
+#
+# Shape: build and test in a job WITHOUT id-token (it runs the package's dev tooling), publish in a small job
+# that only downloads the built tarball and uploads it. The publish job uses the environment `npm`, where a
+# required reviewer can be set (Settings > Environments).
+#
+# Actions are pinned by full commit SHA (tag in the comment).
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build, test and show the files only (publish nothing)
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Only from the default branch
+        if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          echo "::error::Release runs only from the default branch."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - id: version
+        name: The version is not on npm yet
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$(npm view "atrapa@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "::error::atrapa $version is already on npm: bump the version first"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "atrapa $version, dry run: ${{ inputs.dry_run }}"
+      - name: Test and pack
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          npm pack --pack-destination "$GITHUB_WORKSPACE/out"
+      - name: Files to publish
+        working-directory: out
+        run: |
+          ls -l
+          sha256sum *.tgz
+          for f in *.tgz; do echo "== $f"; tar -tzf "$f"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: out/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: npm publish
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: npm CLI 11.5.1 or later (trusted publishing)
+        run: |
+          npm --version
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) { console.error('npm >= 11.5.1 is required for trusted publishing'); process.exit(1); }" "$(npm --version)"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: out
+      - name: Publish
+        # A tarball is published as built (its prepublishOnly script does not run; the build job ran the checks).
+        run: npm publish "out/atrapa-${{ needs.build.outputs.version }}.tgz" --access public
