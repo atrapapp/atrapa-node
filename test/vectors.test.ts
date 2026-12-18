@@ -229,6 +229,8 @@ describe('retry scenarios (502/504)', () => {
       type?: string;
       code?: string;
       retry_after?: string;
+      /** The answer carries `Idempotent-Replayed: true`. */
+      replayed?: boolean;
       location?: string;
       network_error?: boolean;
       timeout?: 'headers' | 'body';
@@ -238,7 +240,7 @@ describe('retry scenarios (502/504)', () => {
     expect: {
       attempts: number;
       sleeps_ms: number[];
-      outcome: 'ok' | { error: string; status?: number; code?: string; message_includes?: string[] };
+      outcome: 'ok' | { error: string; status?: number; code?: string; replayed?: boolean; message_includes?: string[] };
       /** 'same' (one generated key on every attempt), 'absent', or the exact key. */
       idempotency_key?: string;
     };
@@ -250,7 +252,10 @@ describe('retry scenarios (502/504)', () => {
       if (r.timeout === 'body') return bodyStalls;
       if (r.status! < 300) return () => okReply(v.call);
       if (r.status! < 400) return new Response(null, { status: r.status!, headers: { location: r.location! } });
-      return apiError(r.status!, r.type!, r.code!, {}, r.retry_after ? { 'retry-after': r.retry_after } : {});
+      return apiError(r.status!, r.type!, r.code!, {}, {
+        ...(r.retry_after ? { 'retry-after': r.retry_after } : {}),
+        ...(r.replayed ? { 'idempotent-replayed': 'true' } : {}),
+      });
     });
     const mock = mockFetch(...replies);
     const { calls } = mock;
@@ -290,6 +295,7 @@ describe('retry scenarios (502/504)', () => {
       expect(err.constructor.name).toBe(v.expect.outcome.error);
       if (v.expect.outcome.status !== undefined) expect(err.status).toBe(v.expect.outcome.status);
       if (v.expect.outcome.code !== undefined) expect(err.code).toBe(v.expect.outcome.code);
+      if (v.expect.outcome.replayed) expect(err.headers?.get('idempotent-replayed')).toBe('true');
       for (const part of v.expect.outcome.message_includes ?? []) expect(err.message).toContain(part);
     }
     const keys = calls.map((x) => x.headers['idempotency-key']);

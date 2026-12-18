@@ -57,6 +57,8 @@ export type EventSubscriptionCreateResult = EventSubscriptionWithSecret | EventS
 export type EventSubscriptionCreateParams = Schemas['EventSubscriptionCreate'];
 
 export type EventConnectionData = Schemas['EventConnectionData'];
+/** `data` of `connection.sync_completed`: the connection, and `initial` (true only for its first finished sync). */
+export type EventConnectionSyncCompletedData = Schemas['EventConnectionSyncCompletedData'];
 export type EventInvoiceData = Schemas['EventInvoiceData'];
 export type EventLimitReachedData = Schemas['EventLimitReachedData'];
 export type EventTestData = Schemas['EventTestData'];

@@ -152,16 +152,19 @@ try {
 
 - Every `POST` carries an `Idempotency-Key` (a random UUID unless you pass `{ idempotencyKey }`); the SDK's
   retries resend the same key.
-- What the API does with the key: it **stores** (and replays for 24 h) every 2xx, every other 4xx and a **500
-  produced after the request started running**: the outcome of that 500 is unknown (the write may have been
-  saved), so the same key never runs the request again. It **releases** the key (a retry with it runs the request
-  again) after 408, 425, 429, any answer with `Retry-After`, every 5xx other than that 500 (501, 502, 503, 504),
+- What the API does with the key: it **stores** (and replays for 24 h) every 2xx, every other 4xx, and a **500
+  or 504 `upstream_timeout` produced after the request started running** (the 504: it ran past its time limit
+  and was cut): the outcome is unknown (the write may have been saved), so the same key never runs the request
+  again. It **releases** the key (a retry with it runs the request again) after 408, 425, 429, any answer with
+  `Retry-After`, every other 5xx (501, 502, 503, and a 504 from before the request started running),
   the 409 codes `sync_in_progress`, `request_in_progress`, `billing_unavailable`, and any failure before the
   request reached its handler. While the first request with a key runs (up to 30 s), the same key answers 409
   `request_in_progress` with `Retry-After: 2`.
 - A replayed answer carries the header `Idempotent-Replayed: true`, a replayed error too: read it with
   `err.headers?.get('idempotent-replayed') === 'true'` (the stored error's body and `requestId` are the
-  original ones).
+  original ones). **A replayed answer is never retried**, whatever its status: every retry with the same key
+  would get the same stored answer, so the SDK surfaces it at once (for example a stored 504 `upstream_timeout`:
+  check with a `GET` whether the write happened).
 - Retried (up to `maxRetries`, exponential backoff 0.5 s → 8 s with jitter, honouring `Retry-After` in seconds
   or as an HTTP date):
   - every method: 429;
@@ -202,10 +205,12 @@ try {
     } else throw err;
   }
   ```
-- If the API is stopped mid-request (the edge answers 502/504), the SDK retries with the same key and, while the
-  key is still locked (up to 120 s), ends with `IdempotencyError` `request_in_progress`; the request may have
-  run, so check with a `GET` before calling again. After the lock runs out, a retry with that key runs the
-  request again, so a write saved just before the stop can happen twice.
+- If the API is stopped mid-request (the edge answers 502/504), the SDK retries with the same key. If the API
+  recorded a 504 for the key, the retry gets it replayed and the SDK raises that 504 (above). If no result could
+  be recorded, the key stays locked for 120 s from the first request's start and the retries end with
+  `IdempotencyError` `request_in_progress`. Either way the request may have run, so check with a `GET` before
+  calling again. After the lock runs out, a retry with that key runs the request again, so a write saved just
+  before the stop can happen twice.
 - All waits of one call share a budget (`maxRetryTimeMs`, 60 s by default); a longer `Retry-After` is cut to what
   is left, and no attempt starts once it is spent. The per-attempt `timeoutMs` and your `signal` apply to every
   attempt and to every wait.
@@ -251,10 +256,23 @@ app.post('/atrapa/events', express.raw({ type: 'application/json' }), (req, res)
     case 'connection.disconnected':
       notifyUser(event.data.connection);             // typed: Connection
       break;
+    case 'connection.sync_completed':
+      if (event.data.initial === true) markReady(event.data.connection);  // initial?: boolean
+      break;
   }
   res.status(200).end();
 });
 ```
+
+Connection events:
+
+- `connection.sync_completed` is sent when a sync of the connection finished successfully (`data.initial` is
+  `true` for the connection's first one; older events have no `initial`); detection runs about once a minute, and
+  two syncs of the same connection that finish within about two minutes of each other are reported once. For the
+  result of a manual sync without waiting, read `connections.get(id)` (`status`, `last_synced_at`).
+- `connection.disconnected` arrives when an active connection's credentials or session stop working (it then
+  shows `needs_reconnect`). It is **not** sent for your own disable (`connections.disable()`) or delete of a
+  connection.
 
 Fastify:
 

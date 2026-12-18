@@ -277,6 +277,27 @@ const retries = [
     responses: [err(504, 'api_error', 'upstream_timeout'), { status: 201 }],
     expect: { attempts: 2, sleeps_ms: [500], outcome: 'ok', idempotency_key: 'same' },
   },
+  // An answer with `Idempotent-Replayed: true` (`replayed`) is the stored answer for the key: every retry with the
+  // same key would get it again, so it is final (surfaced as the error, its headers carry the flag).
+  {
+    name: 'post_with_auto_key_504_replayed_not_retried',
+    call: 'post',
+    responses: [err(504, 'api_error', 'upstream_timeout', { replayed: true }), { status: 201 }],
+    expect: { attempts: 1, sleeps_ms: [], outcome: { error: 'APIError', status: 504, code: 'upstream_timeout', replayed: true }, idempotency_key: 'same' },
+  },
+  {
+    name: 'post_with_explicit_key_504_then_replayed_504_stops',
+    call: 'post',
+    idempotency_key: 'key-from-option',
+    responses: [err(504, 'api_error', 'upstream_timeout'), err(504, 'api_error', 'upstream_timeout', { replayed: true }), { status: 201 }],
+    expect: { attempts: 2, sleeps_ms: [500], outcome: { error: 'APIError', status: 504, code: 'upstream_timeout', replayed: true }, idempotency_key: 'key-from-option' },
+  },
+  {
+    name: 'post_with_auto_key_replayed_500_with_retry_after_not_retried',
+    call: 'post',
+    responses: [err(500, 'api_error', 'internal_error', { retry_after: '1', replayed: true }), { status: 201 }],
+    expect: { attempts: 1, sleeps_ms: [], outcome: { error: 'APIError', status: 500, code: 'internal_error', replayed: true }, idempotency_key: 'same' },
+  },
   // A POST with a key is retried only on answers that mean "not executed"
   // (408, 425, 429, 502, 503, 504, any 409 or 5xx except 501 with Retry-After, 409 request_in_progress) and on
   // transport failures. A plain 500 is stored by the API for the key (outcome unknown): never retried.

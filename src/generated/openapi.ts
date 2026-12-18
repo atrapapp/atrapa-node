@@ -31,7 +31,7 @@ export interface paths {
         };
         /**
          * List platforms
-         * @description All platforms in one page. The response uses the list envelope, but `has_more` is always false and `next_cursor` always null; the operation takes no `limit` or `cursor`. The staging-only `mock` platform is not listed.
+         * @description All platforms in one page. The response uses the list envelope, but `has_more` is always false and `next_cursor` always null; the operation takes no `limit` or `cursor`. The `mock` platform (test environments only) is not listed.
          */
         get: operations["listPlatforms"];
         put?: never;
@@ -507,7 +507,10 @@ export interface webhooks {
         };
         get?: never;
         put?: never;
-        /** connection.disconnected event */
+        /**
+         * connection.disconnected event
+         * @description Sent when an active connection goes from logged in to logged out (its credentials or session stopped working; the connection then shows `needs_reconnect`). One event per such change: a connection that logs in again and later out again sends a second one. Your own disable (`POST /v1/connections/{connection_id}/disable`) or delete of a connection never sends it, and nothing is sent while a connection is disabled or being deleted.
+         */
         post: operations["onConnectionDisconnected"];
         delete?: never;
         options?: never;
@@ -524,7 +527,10 @@ export interface webhooks {
         };
         get?: never;
         put?: never;
-        /** connection.sync_completed event */
+        /**
+         * connection.sync_completed event
+         * @description Sent when a sync of the connection finished successfully; `initial` is true for the connection's first one. Detection runs about once a minute, and two syncs of the same connection that finish within about two minutes of each other are reported once. To see the result of a manual sync without waiting for the event, read `GET /v1/connections/{connection_id}` (`status`, `last_synced_at`).
+         */
         post: operations["onConnectionSyncCompleted"];
         delete?: never;
         options?: never;
@@ -604,7 +610,7 @@ export interface webhooks {
 export interface components {
     schemas: {
         /**
-         * @description A platform an end-user can connect, as listed by `GET /v1/platforms`. The staging-only `mock` value of `PlatformId` is never accepted as input.
+         * @description A platform an end-user can connect, as listed by `GET /v1/platforms`. The `mock` value of `PlatformId` (test environments only) is never accepted as input.
          * @enum {string}
          */
         ConnectablePlatformId: "gmail" | "outlook" | "amazon_business" | "meta_ads" | "imap";
@@ -887,7 +893,7 @@ export interface components {
              * @example usr_0123456789abcdef0123456789abcdef
              */
             user_id: string | null;
-            data: components["schemas"]["EventConnectionData"];
+            data: components["schemas"]["EventConnectionSyncCompletedData"];
         };
         Event_EventTest: {
             /**
@@ -987,6 +993,11 @@ export interface components {
         };
         EventConnectionData: {
             connection: components["schemas"]["Connection"];
+        };
+        EventConnectionSyncCompletedData: {
+            connection: components["schemas"]["Connection"];
+            /** @description True only for the connection's first finished sync (the one that sets `initial_sync_completed`). Present on every event from 2026-12-18; absent on older events. */
+            initial?: boolean;
         };
         EventInvoiceData: {
             invoice: components["schemas"]["Invoice"];
@@ -1094,7 +1105,7 @@ export interface components {
              */
             user_id: string | null;
             /** @description Type-specific payload; the shape follows `type` exactly as in `Event`. */
-            data: components["schemas"]["EventConnectionData"] | components["schemas"]["EventInvoiceData"] | components["schemas"]["EventLimitReachedData"] | components["schemas"]["EventTestData"];
+            data: components["schemas"]["EventConnectionData"] | components["schemas"]["EventConnectionSyncCompletedData"] | components["schemas"]["EventInvoiceData"] | components["schemas"]["EventLimitReachedData"] | components["schemas"]["EventTestData"];
             /** @description One entry per subscription the event was sent to, each with its attempt count. */
             deliveries: components["schemas"]["Delivery"][];
         };
@@ -1237,7 +1248,7 @@ export interface components {
             auth: "oauth" | "imap";
         };
         /**
-         * @description Platform a connection reads invoices from. `mock` exists on staging only: connections made with the test provider report it; it is never listed by `GET /v1/platforms` and never synced.
+         * @description Platform a connection reads invoices from. `mock` exists in test environments only: connections made with the test provider report it; it is never listed by `GET /v1/platforms` and never synced.
          * @enum {string}
          */
         PlatformId: "gmail" | "outlook" | "amazon_business" | "meta_ads" | "imap" | "mock";

@@ -218,12 +218,24 @@ describe('typed events: one example per webhook of openapi.json', () => {
   const examples: Record<string, unknown> = {
     'connection.connected': env('connection.connected', { connection: conn }),
     'connection.disconnected': env('connection.disconnected', { connection: { ...conn, status: 'needs_reconnect' } }),
-    'connection.sync_completed': env('connection.sync_completed', { connection: conn }),
+    'connection.sync_completed': env('connection.sync_completed', { connection: conn, initial: true }),
     'invoice.extracted': env('invoice.extracted', { invoice: { ...inv, details_status: 'pending', details: null } }),
     'invoice.details_ready': env('invoice.details_ready', { invoice: inv }),
     'usage.limit_reached': env('usage.limit_reached', { month: '2026-12', invoices: 100, free_allowance: 100, sync_blocked: true }, null),
     'event.test': env('event.test', { message: 'This is a test event from Atrapa.' }, null),
   };
+
+  it('connection.sync_completed: a later sync (initial false) and an event from before `initial` existed both validate', () => {
+    const ref = spec.webhooks['connection.sync_completed'].post.requestBody.content['application/json'].schema.$ref as string;
+    for (const data of [{ connection: conn, initial: false }, { connection: conn }]) {
+      const example = env('connection.sync_completed', data);
+      validator.validateRef(ref, example, 'connection.sync_completed');
+      const payload = JSON.stringify(example);
+      const event = constructEvent({ payload, header: sign(payload, 1_000), secret: SECRET, nowSeconds: 1_000 });
+      if (event.type !== 'connection.sync_completed') throw new Error('narrowing');
+      expect(event.data.initial).toBe(data.initial);
+    }
+  });
 
   it('the examples cover exactly the webhooks and the EventType enum of openapi.json', () => {
     expect(Object.keys(examples).sort()).toEqual(Object.keys(spec.webhooks).sort());
@@ -239,8 +251,11 @@ describe('typed events: one example per webhook of openapi.json', () => {
     switch (event.type) {
       case 'connection.connected':
       case 'connection.disconnected':
+        expect(event.data.connection.id).toMatch(/^conn_/);
+        break;
       case 'connection.sync_completed':
         expect(event.data.connection.id).toMatch(/^conn_/);
+        expect(event.data.initial).toBe(true);
         break;
       case 'invoice.extracted':
       case 'invoice.details_ready':

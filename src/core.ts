@@ -339,6 +339,8 @@ export function queryValue(param: string, value: string | number | boolean | Dat
  * - any other method (POST) with an Idempotency-Key: also 408, 425, 502, 503, 504, and any 409 or
  *   5xx except 501 that carries `Retry-After`. A plain 500 is final for the key and is not retried;
  * - a POST without a key: nothing else (it may already have run).
+ * An answer with `Idempotent-Replayed: true` is never retried: it is the stored answer for the key (for example a
+ * stored 504 of a request that ran past its time limit), and every retry with the same key would get it again.
  */
 export function shouldRetryResponse(
   method: string,
@@ -346,13 +348,20 @@ export function shouldRetryResponse(
   status: number,
   code: string | undefined,
   hasRetryAfter: boolean,
+  replayed = false,
 ): boolean {
+  if (replayed) return false;
   if (status === 429) return true;
   if (status === 409 && code === 'request_in_progress') return true;
   if (IDEMPOTENT_METHODS.has(method)) return READ_RETRY_4XX.has(status) || (status >= 500 && status !== 501);
   if (!hasIdempotencyKey) return false;
   if (POST_RETRY_STATUSES.has(status)) return true;
   return hasRetryAfter && (status === 409 || (status >= 500 && status !== 501));
+}
+
+/** True for an answer the API replayed from its idempotency store (`Idempotent-Replayed: true`). */
+export function isReplayed(headers: Headers): boolean {
+  return (headers.get('idempotent-replayed') ?? '').trim().toLowerCase() === 'true';
 }
 
 /** Short, secret-free description of a transport failure (the original error object is not kept). */
@@ -559,7 +568,8 @@ export class HttpClient {
         }
         throw inProgressError(error, usedMs, maxRetries === 0);
       }
-      if (canRetry && shouldRetryResponse(req.method, hasKey, response.status, error.code, response.headers.has('retry-after'))) {
+      const replayed = isReplayed(response.headers);
+      if (canRetry && shouldRetryResponse(req.method, hasKey, response.status, error.code, response.headers.has('retry-after'), replayed)) {
         const delay = nextDelay();
         retries += 1;
         usedMs += delay;

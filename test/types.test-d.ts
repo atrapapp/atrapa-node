@@ -7,6 +7,7 @@ import {
   constructEvent,
   type Destination,
   type Event,
+  type EventConnectionSyncCompletedData,
   type EventSubscriptionCreateResult,
   type EventSubscription,
   type EventSubscriptionWithSecret,
@@ -102,6 +103,11 @@ describe('public types', () => {
       case 'connection.disconnected':
         expectTypeOf(event.data.connection).toEqualTypeOf<Connection>();
         break;
+      case 'connection.sync_completed':
+        expectTypeOf(event.data).toEqualTypeOf<EventConnectionSyncCompletedData>();
+        expectTypeOf(event.data.initial).toEqualTypeOf<boolean | undefined>();
+        expectTypeOf(event.data.connection).toEqualTypeOf<Connection>();
+        break;
       case 'usage.limit_reached':
         expectTypeOf(event.data.sync_blocked).toEqualTypeOf<boolean>();
         break;
@@ -109,7 +115,7 @@ describe('public types', () => {
         expectTypeOf(event.data.message).toEqualTypeOf<string>();
         break;
       default:
-        expectTypeOf(event.type).toEqualTypeOf<'connection.connected' | 'connection.sync_completed' | 'invoice.extracted'>();
+        expectTypeOf(event.type).toEqualTypeOf<'connection.connected' | 'invoice.extracted'>();
     }
   });
 });

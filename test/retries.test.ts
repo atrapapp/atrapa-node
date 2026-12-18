@@ -430,3 +430,32 @@ describe('timeouts and cancellation', () => {
     expect(shown.join('\n')).not.toContain(TEST_KEY);
   });
 });
+
+describe('a replayed answer (Idempotent-Replayed: true) is final', () => {
+  it('isReplayed reads the header case-insensitively; absent or another value is not a replay', async () => {
+    const { isReplayed } = await import('../src/core.js');
+    expect(isReplayed(new Headers({ 'Idempotent-Replayed': 'true' }))).toBe(true);
+    expect(isReplayed(new Headers({ 'idempotent-replayed': ' TRUE ' }))).toBe(true);
+    expect(isReplayed(new Headers({ 'idempotent-replayed': 'false' }))).toBe(false);
+    expect(isReplayed(new Headers())).toBe(false);
+  });
+
+  it('shouldRetryResponse never retries a replayed answer, whatever its status', async () => {
+    const { shouldRetryResponse } = await import('../src/core.js');
+    for (const [status, code, retryAfter] of [[504, 'upstream_timeout', false], [503, 'x', true], [500, 'x', true], [429, 'x', true], [502, 'x', false]] as const) {
+      expect(shouldRetryResponse('POST', true, status, code, retryAfter, true)).toBe(false);
+      expect(shouldRetryResponse('GET', false, status, code, retryAfter, true)).toBe(false);
+    }
+    expect(shouldRetryResponse('POST', true, 504, 'upstream_timeout', false)).toBe(true);
+  });
+
+  it('a POST that gets a replayed 504 surfaces it after one attempt, with the flag in error.headers', async () => {
+    const { fetch, calls } = mockFetch(apiError(504, 'api_error', 'upstream_timeout', {}, { 'idempotent-replayed': 'true' }), json(202, { id: CONN }));
+    const err = await client(fetch).connections.sync(CONN, { idempotencyKey: 'k-1' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(APIError);
+    expect((err as APIError).status).toBe(504);
+    expect((err as APIError).headers?.get('idempotent-replayed')).toBe('true');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers['idempotency-key']).toBe('k-1');
+  });
+});
