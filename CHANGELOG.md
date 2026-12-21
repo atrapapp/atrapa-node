@@ -31,3 +31,6 @@ First public release of the official Node.js / TypeScript SDK for the Atrapa API
 - An answer replayed from the idempotency store (`Idempotent-Replayed: true`), such as a stored 504
   `upstream_timeout`, is never retried: every retry with the same key would get the same answer, so it is thrown
   at once (`err.headers` carries the flag).
+- Connect sessions accept `platforms: []` together with `destinations`: a destination-only link that adds the
+  destination and returns with `status=connected` once it is connected.
+- The `syncs` usage field is documented: sync starts sent in the period (first sync, manual and scheduled).

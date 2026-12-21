@@ -613,7 +613,7 @@ export interface components {
          * @description A platform an end-user can connect, as listed by `GET /v1/platforms`. The `mock` value of `PlatformId` (test environments only) is never accepted as input.
          * @enum {string}
          */
-        ConnectablePlatformId: "gmail" | "outlook" | "amazon_business" | "meta_ads" | "imap";
+        ConnectablePlatformId: "gmail" | "outlook" | "amazon_business" | "imap";
         Connection: {
             /**
              * @description Connection id (`conn_` + 32 hex).
@@ -630,7 +630,7 @@ export interface components {
             platform: components["schemas"]["PlatformId"] | null;
             /** @description Mailbox address, only when the account identifier looks like an email address. */
             email: string | null;
-            /** @description The account identifier exactly as the platform reports it (Meta Ads: the account display name). */
+            /** @description The account identifier exactly as the platform reports it. */
             label: string | null;
             status: components["schemas"]["ConnectionStatus"];
             sync_blocked_reason: components["schemas"]["SyncBlockedReason"] | null;
@@ -704,10 +704,10 @@ export interface components {
             name?: string;
             /** @description Free-form label stored on the end-user. */
             label?: string;
-            /** @description Platforms offered on the connect page. Omit for all. */
+            /** @description Platforms offered on the connect page. Omit for all. An empty list offers no account and needs a destination in `destinations` (otherwise 400 `validation_failed`): a destination-only session. Its page only adds the destination. No connection is created and no `connection.connected` event is sent; the return URL gets `status=connected` once the destination is in place, also when it already was and the user pressed Done. */
             platforms?: components["schemas"]["ConnectablePlatformId"][];
             /**
-             * @description Destinations the end-user may add on the connect page.
+             * @description Destinations the end-user may add on the connect page: `google_drive` saves every invoice file to a folder in the user's Google Drive. With `platforms: []` the session is destination-only (see `platforms`).
              * @default []
              */
             destinations: "google_drive"[];
@@ -1251,7 +1251,7 @@ export interface components {
          * @description Platform a connection reads invoices from. `mock` exists in test environments only: connections made with the test provider report it; it is never listed by `GET /v1/platforms` and never synced.
          * @enum {string}
          */
-        PlatformId: "gmail" | "outlook" | "amazon_business" | "meta_ads" | "imap" | "mock";
+        PlatformId: "gmail" | "outlook" | "amazon_business" | "imap" | "mock";
         /** @description Every platform in one page (`has_more` false, `next_cursor` null). */
         PlatformList: {
             /** @constant */
@@ -1278,6 +1278,7 @@ export interface components {
             /** @description Invoices above the free allowance. */
             billable_invoices: number;
             ocr_scans: number;
+            /** @description Sync starts Atrapa sent in the period (first sync after connecting, manual and scheduled). A scheduled start that is sent again counts again. */
             syncs: number;
             sync_blocked_reason: components["schemas"]["SyncBlockedReason"] | null;
         };
@@ -1301,6 +1302,22 @@ export interface components {
             sync_allowed: boolean;
             /** Format: date-time */
             created_at: string | null;
+            /**
+             * @description Connections of this end-user that `GET /v1/connections?user_id=` lists (active and disabled ones; deleted connections are not counted). Returned by the list and the get of users; may be absent on other responses, while the service is being upgraded or when the counts are temporarily unavailable (the users are still returned), so treat a missing value as unknown, not as 0.
+             * @example 2
+             */
+            readonly connections_count?: number;
+            /**
+             * @description Invoices of this end-user that `GET /v1/invoices?user_id=` lists, including the invoices of connections deleted without purge. Returned by the list and the get of users; may be absent on other responses and while the service is being upgraded.
+             * @example 148
+             */
+            readonly invoices_count?: number;
+            /**
+             * Format: date-time
+             * @description The later of this end-user's newest invoice (`created_at`) and the newest `last_synced_at` of the connections counted in `connections_count`. Null when there is neither. Returned by the list and the get of users; may be absent on other responses and while the service is being upgraded.
+             * @example 2026-12-19T08:30:00.000Z
+             */
+            readonly last_activity_at?: string | null;
         };
         UserList: {
             /** @constant */

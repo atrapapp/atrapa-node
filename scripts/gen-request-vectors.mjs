@@ -209,7 +209,6 @@ const EXAMPLES = {
       { id: 'gmail', object: 'platform', name: 'Gmail', auth: 'oauth' },
       { id: 'outlook', object: 'platform', name: 'Outlook', auth: 'oauth' },
       { id: 'amazon_business', object: 'platform', name: 'Amazon Business', auth: 'oauth' },
-      { id: 'meta_ads', object: 'platform', name: 'Meta Ads', auth: 'oauth' },
       { id: 'imap', object: 'platform', name: 'IMAP', auth: 'imap' },
     ]),
   },
@@ -234,7 +233,7 @@ const EXAMPLES = {
   deleteUserDestination: { path: { user_id: USR, destination_id: DST }, response: destination({ status: 'deleted' }) },
   listConnections: {
     query: { limit: 10, user_id: USR, platform: 'gmail', status: 'connected' },
-    response: list([connection(), connection({ id: `conn_${hex(0x2223)}`, platform: 'meta_ads', email: null, label: 'Acme Ads Account' })]),
+    response: list([connection(), connection({ id: `conn_${hex(0x2223)}`, platform: 'amazon_business', email: null, label: null })]),
   },
   getConnection: { path: { connection_id: CONN }, response: connection() },
   deleteConnection: { path: { connection_id: CONN }, query: { purge: true }, response: connection({ status: 'deleted' }) },

@@ -64,6 +64,8 @@ describe('public types', () => {
     void atrapa.connectSessions.create({ external_user_id: 'x' });
     // @ts-expect-error microsoft_advertising is out of v1
     void atrapa.connectSessions.create({ external_user_id: 'x', return_url: 'https://a.example', platforms: ['microsoft_advertising'] });
+    // @ts-expect-error meta_ads is not offered
+    void atrapa.connectSessions.create({ external_user_id: 'x', return_url: 'https://a.example', platforms: ['meta_ads'] });
     // @ts-expect-error only webhook destinations can be created through /v1
     void atrapa.users.destinations.create(USR, { type: 'email', webhook_url: 'https://a.example' });
     // @ts-expect-error unknown filter
@@ -72,7 +74,7 @@ describe('public types', () => {
     void atrapa.invoices.list({ created_after: new Date(), created_before: '2026-12-01T00:00:00Z' });
     // @ts-expect-error a number is not a date-time
     void atrapa.invoices.list({ created_after: 1 });
-    expectTypeOf<PlatformId>().toEqualTypeOf<'gmail' | 'outlook' | 'amazon_business' | 'meta_ads' | 'imap' | 'mock'>();
+    expectTypeOf<PlatformId>().toEqualTypeOf<'gmail' | 'outlook' | 'amazon_business' | 'imap' | 'mock'>();
     // @ts-expect-error purge is a boolean
     void atrapa.users.delete(USR, { purge: 'yes' });
     void atrapa.connections.delete(USR, { purge: true }, { timeoutMs: 1 });
