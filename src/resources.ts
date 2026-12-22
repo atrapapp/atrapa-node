@@ -139,9 +139,10 @@ export class Users extends Resource {
   }
 
   /**
-   * `DELETE /v1/users/{user_id}` — returns the user with status `deleted`; invoices are kept. `{ purge: true }`
-   * hard-deletes everything of the end-user (refused with 409 `purge_unavailable` unless hard delete is enabled
-   * for the deployment). Deleting twice answers 404 (`NotFoundError`).
+   * `DELETE /v1/users/{user_id}` — returns the user with status `deleted`. The stored invoice files are not
+   * erased, but the end-user's invoices no longer appear in the lists or the API (404), so download what you need
+   * first. `{ purge: true }` hard-deletes everything of the end-user (refused with 409 `purge_unavailable` unless
+   * hard delete is enabled for the deployment). Deleting twice answers 404 (`NotFoundError`).
    */
   delete(userId: string, params: DeleteParams = {}, options?: RequestOptions): Promise<User> {
     return deleteJson(this.http, () => `/users/${seg(userId, 'userId')}`, options, params);

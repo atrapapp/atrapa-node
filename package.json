@@ -1,6 +1,6 @@
 {
   "name": "atrapa",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Official Node.js / TypeScript SDK for the Atrapa API (invoice collection by Vuala). Server-side only.",
   "license": "Apache-2.0",
   "type": "module",
